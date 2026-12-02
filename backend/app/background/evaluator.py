@@ -112,7 +112,7 @@ async def run_evaluation_background(interview_id: uuid.UUID):
             # Try Gemini evaluation — fall back to rule-based scoring on quota/error
             try:
                 llm = ChatGoogleGenerativeAI(
-                    model="gemini-2.0-flash",
+                    model=cfg.GEMINI_MODEL,
                     google_api_key=cfg.GEMINI_API_KEY,
                     temperature=0.3,
                     max_retries=1,
@@ -137,6 +137,7 @@ Here are the questions and candidate's answers:
 {qa_text}
 
 Provide an overall assessment and score each individual answer from 0.0 to 10.0.
+"recommendation" must be exactly one of: STRONG_HIRE, HIRE, MAYBE, REJECT.
 Return ONLY valid JSON (no markdown fences) in this exact structure:
 {{
   "recommendation": "STRONG_HIRE",
@@ -215,7 +216,7 @@ Return ONLY valid JSON (no markdown fences) in this exact structure:
             report_path = str(report_dir / "report.pdf")
 
             report_data = {
-                "interview_id": interview_id,
+                "interview_id": str(interview_id),
                 "job_title": interview.job_title,
                 "candidate_name": "Candidate",
                 "email": "",

@@ -43,10 +43,7 @@ class AuthService:
         except Exception as e:
             if isinstance(e, HTTPException):
                 raise
-            import traceback
-            with open('/app/error.log', 'w') as f:
-                f.write(f"Register Error: {e}\n")
-                f.write(traceback.format_exc() + "\n")
+            logger.exception("Registration failed")
             raise
 
     async def login(self, db: AsyncSession, login_data: LoginRequest) -> TokenResponse:

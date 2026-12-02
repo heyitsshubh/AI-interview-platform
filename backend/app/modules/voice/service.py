@@ -37,47 +37,13 @@ class VoiceService:
         db: AsyncSession,
         user_id: uuid.UUID,
     ) -> str:
-        """Transcribe audio chunk, save answer to DB, check for external voices."""
+        """Save + transcribe an audio chunk.
+
+        Does not write an Answer row: the client submits the returned transcript
+        through the session WebSocket's 'answer' message, the single write path.
+        """
         # Save audio file
-        audio_path = await self.save_audio_file(interview_id, question_id, audio_bytes)
+        await self.save_audio_file(interview_id, question_id, audio_bytes)
 
         # Transcribe
-        transcript = await _processor.transcribe_audio_chunk(audio_bytes)
-
-        # Check for external voices (cheating detection)
-        try:
-            has_external_voices = await _processor.detect_external_voices(audio_bytes)
-            if has_external_voices:
-                from app.modules.cheating.service import CheatingService
-                from app.modules.cheating.schema import CheatingEventCreate
-                from app.modules.cheating.model import CheatingCategory, SeverityLevel
-
-                cheating_svc = CheatingService()
-                await cheating_svc.report_event(
-                    db=db,
-                    interview_id=interview_id,
-                    user_id=user_id,
-                    event_data=CheatingEventCreate(
-                        interview_id=interview_id,
-                        category=CheatingCategory.EXTERNAL_VOICE,
-                        severity=SeverityLevel.MEDIUM,
-                        description="External voice detected in audio response",
-                        metadata={"audio_path": audio_path},
-                    ),
-                )
-        except Exception as exc:
-            logger.warning(f"External voice check failed: {exc}")
-
-        # Save answer to DB
-        from app.modules.interviews.repository import InterviewRepository
-        repo = InterviewRepository()
-        await repo.save_answer(
-            db,
-            interview_id=interview_id,
-            question_id=question_id,
-            user_id=user_id,
-            text=transcript,
-            audio_path=audio_path,
-        )
-
-        return transcript
+        return await _processor.transcribe_audio_chunk(audio_bytes)

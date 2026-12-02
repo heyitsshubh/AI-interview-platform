@@ -31,7 +31,6 @@ def _create_storage_directories() -> None:
         Path(settings.STORAGE_PATH) / "resumes",
         Path(settings.STORAGE_PATH) / "reports",
         Path(settings.STORAGE_PATH) / "audio",
-        Path(settings.STORAGE_PATH) / "embeddings",
     ]
     for d in dirs:
         d.mkdir(parents=True, exist_ok=True)
@@ -89,9 +88,9 @@ A production-grade AI Interview SaaS Platform.
 - 📄 Resume upload and AI analysis
 - 🤖 AI-powered interview question generation (Google Gemini)
 - 🎤 Real-time voice interview via WebSocket
-- 🕵️ Cheating detection (10 categories)
+- 🕵️ Cheating detection (app-switch monitoring with integrity scoring)
 - 📊 Automated evaluation and PDF report generation
-- ⚡ Background job processing via Redis + BullMQ
+- ⚡ Background job processing via Redis + Celery
         """,
         docs_url="/docs",
         redoc_url="/redoc",
@@ -281,7 +280,7 @@ A production-grade AI Interview SaaS Platform.
 
                     cfg = get_settings()
                     llm = ChatGoogleGenerativeAI(
-                        model="gemini-1.5-flash",
+                        model=cfg.GEMINI_MODEL,
                         google_api_key=cfg.GEMINI_API_KEY,
                         temperature=0.7,
                     )
@@ -385,11 +384,11 @@ A production-grade AI Interview SaaS Platform.
             from langchain_google_genai import ChatGoogleGenerativeAI
             from langchain_core.messages import HumanMessage
             llm = ChatGoogleGenerativeAI(
-                model="gemini-1.5-flash",
+                model=settings.GEMINI_MODEL,
                 google_api_key=settings.GEMINI_API_KEY,
             )
             await llm.ainvoke([HumanMessage(content="Reply with OK")])
-            results["gemini"] = {"status": "success", "model": "gemini-1.5-flash", "has_key": bool(settings.GEMINI_API_KEY)}
+            results["gemini"] = {"status": "success", "model": settings.GEMINI_MODEL, "has_key": bool(settings.GEMINI_API_KEY)}
         except Exception as e:
             results["gemini"] = {"status": "error", "message": str(e), "has_key": bool(settings.GEMINI_API_KEY)}
 
@@ -408,7 +407,6 @@ A production-grade AI Interview SaaS Platform.
     from app.modules.interviews.routes import router as interview_router
     from app.modules.voice.routes import router as voice_router
     from app.modules.cheating.routes import router as cheating_router
-    from app.modules.internal.routes import router as internal_router
     from app.modules.reports.routes import router as report_router
 
     app.include_router(auth_router)
@@ -416,7 +414,6 @@ A production-grade AI Interview SaaS Platform.
     app.include_router(interview_router)
     app.include_router(voice_router)
     app.include_router(cheating_router)
-    app.include_router(internal_router)
     app.include_router(report_router)
 
     # ── User profile routes (inline) ──────────────────────────────────────────

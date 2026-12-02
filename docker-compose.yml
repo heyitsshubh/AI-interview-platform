@@ -98,27 +98,6 @@ services:
     networks:
       - ai_interview_net
 
-  # ─── Node.js BullMQ Worker ────────────────────────────────────────────────────
-  worker:
-    build:
-      context: ./worker
-      dockerfile: Dockerfile
-    container_name: ai_interview_worker
-    restart: unless-stopped
-    env_file:
-      - .env
-    environment:
-      - REDIS_HOST=ai_interview_redis
-      - REDIS_PORT=6379
-      - API_BASE_URL=http://ai_interview_backend:8000
-    depends_on:
-      redis:
-        condition: service_healthy
-      backend:
-        condition: service_healthy
-    networks:
-      - ai_interview_net
-
   # ─── Alembic Migration Runner (one-shot) ─────────────────────────────────────
   migrate:
     build:

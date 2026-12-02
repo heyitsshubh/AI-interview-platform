@@ -366,7 +366,7 @@ async def generate_report_node(state: dict[str, Any]) -> dict[str, Any]:
     interview_id = state.get("interview_id", str(uuid.uuid4()))
 
     llm = ChatGoogleGenerativeAI(
-        model="gemini-1.5-flash",
+        model=settings.GEMINI_MODEL,
         google_api_key=settings.GEMINI_API_KEY,
         temperature=0.2,
     )

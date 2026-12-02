@@ -1,2 +1,7 @@
 .env
 .venv/
+# Local file storage (uploaded resumes, audio, reports)
+backend/storage/
+
+# Logs
+*.log

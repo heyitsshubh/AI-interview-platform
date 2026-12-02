@@ -131,6 +131,10 @@ class InterviewService:
         """Mark interview as completed and create report record."""
         interview = await self.get_interview(db, interview_id, current_user)
 
+        # The session WebSocket already completes the interview after the last answer
+        if interview.status == "COMPLETED":
+            return {"status": "COMPLETED"}
+
         if interview.status != "ACTIVE":
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,

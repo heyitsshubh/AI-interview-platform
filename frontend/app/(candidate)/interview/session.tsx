@@ -16,7 +16,9 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import { File as FsFile } from 'expo-file-system';
 import { useAppDispatch, useAppSelector } from '../../../src/store';
+import { useVoiceRecorder } from '../../../src/hooks/useVoiceRecorder';
 import {
   nextQuestion,
   setRecording,
@@ -30,6 +32,57 @@ import { CheatingService } from '../../../src/services/cheatingService';
 import { Colors } from '../../../src/theme/colors';
 
 const WS_BASE = (process.env.EXPO_PUBLIC_API_URL || 'http://192.168.0.109:8000').replace('http', 'ws');
+const TRANSCRIBE_TIMEOUT_MS = 120000;
+
+async function readAudioBytes(uri: string): Promise<ArrayBuffer> {
+  if (Platform.OS === 'web') {
+    return (await fetch(uri)).arrayBuffer();
+  }
+  const bytes = await new FsFile(uri).bytes();
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+}
+
+/** Send one recorded answer over /api/voice/ws and resolve with its transcript. */
+function transcribeOverVoiceWs(
+  interviewId: string,
+  questionId: string,
+  token: string,
+  audio: ArrayBuffer
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(`${WS_BASE}/api/voice/ws/${interviewId}/stream?token=${token}`);
+    let done = false;
+    const finish = (err: Error | null, text = '') => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      ws.close();
+      if (err) reject(err);
+      else resolve(text);
+    };
+    const timer = setTimeout(() => finish(new Error('Transcription timed out')), TRANSCRIBE_TIMEOUT_MS);
+
+    ws.onmessage = (event) => {
+      let data: any;
+      try {
+        data = JSON.parse(event.data);
+      } catch {
+        return;
+      }
+      if (data.type === 'connected') {
+        ws.send(JSON.stringify({ type: 'start_chunk', question_id: questionId }));
+        ws.send(audio);
+        ws.send(JSON.stringify({ type: 'end_chunk', question_id: questionId }));
+      } else if (data.type === 'transcript' && data.question_id === questionId) {
+        finish(null, (data.text || '').trim());
+      } else if (data.type === 'error') {
+        finish(new Error(data.message || 'Voice stream error'));
+      }
+    };
+    ws.onerror = () => finish(new Error('Voice connection failed'));
+    ws.onclose = () => finish(new Error('Voice connection closed'));
+  });
+}
 
 function WaveformBar({ index, isRecording }: { index: number; isRecording: boolean }) {
   const anim = useRef(new Animated.Value(0.3)).current;
@@ -85,7 +138,10 @@ export default function InterviewSessionScreen() {
   const [useTextFallback, setUseTextFallback] = useState(false);
   const [recordDuration, setRecordDuration] = useState(0);
   const [completing, setCompleting] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
 
+  const { startRecording: startAudio, stopRecording: stopAudio } = useVoiceRecorder();
+  const startPromiseRef = useRef<Promise<boolean> | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const recordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const appStateRef = useRef<AppStateStatus>(AppState.currentState);
@@ -177,8 +233,13 @@ export default function InterviewSessionScreen() {
   }, [sessionCompleted]);
 
   const startRecording = useCallback(() => {
+    if (transcribing) return;
     dispatch(setRecording(true));
     setRecordDuration(0);
+    startPromiseRef.current = startAudio().then(
+      () => true,
+      () => false
+    );
 
     // Pulse mic animation
     const pulse = Animated.loop(
@@ -192,9 +253,9 @@ export default function InterviewSessionScreen() {
     recordTimerRef.current = setInterval(() => {
       setRecordDuration((d) => d + 1);
     }, 1000);
-  }, []);
+  }, [transcribing, startAudio]);
 
-  const stopRecording = useCallback(() => {
+  const stopRecording = useCallback(async () => {
     dispatch(setRecording(false));
     micScaleAnim.setValue(1);
 
@@ -203,11 +264,39 @@ export default function InterviewSessionScreen() {
       recordTimerRef.current = null;
     }
 
-    // Simulate getting transcript and submitting
-    const mockTranscript = `[Voice answer recorded - ${recordDuration}s]`;
-    dispatch(setTranscript(mockTranscript));
-    submitAnswer(mockTranscript);
-  }, [recordDuration, currentQuestion]);
+    if (!startPromiseRef.current) return;
+    // Wait for the recorder to finish starting, even if the press was very short
+    const started = await startPromiseRef.current;
+    startPromiseRef.current = null;
+    const uri = started ? await stopAudio() : null;
+
+    if (!uri || !currentInterview?.id || !currentQuestion || !accessToken) {
+      Alert.alert('Microphone unavailable', 'Could not record audio. Please type your answer instead.');
+      setUseTextFallback(true);
+      return;
+    }
+
+    setTranscribing(true);
+    try {
+      const audio = await readAudioBytes(uri);
+      const text = await transcribeOverVoiceWs(currentInterview.id, currentQuestion.id, accessToken, audio);
+      if (!text) {
+        Alert.alert('No speech detected', "We couldn't hear an answer. Hold the mic and try again, or type it.", [
+          { text: 'Try again', style: 'cancel' },
+          { text: 'Type instead', onPress: () => setUseTextFallback(true) },
+        ]);
+        return;
+      }
+      dispatch(setTranscript(text));
+      submitAnswer(text);
+    } catch (err) {
+      console.error('Voice transcription failed:', err);
+      Alert.alert('Transcription failed', 'Your answer could not be transcribed. Please type it instead.');
+      setUseTextFallback(true);
+    } finally {
+      setTranscribing(false);
+    }
+  }, [currentInterview?.id, currentQuestion, accessToken, stopAudio]);
 
   const submitAnswer = useCallback(
     (answerText: string) => {
@@ -408,6 +497,7 @@ export default function InterviewSessionScreen() {
                 <TouchableOpacity
                   onPressIn={startRecording}
                   onPressOut={stopRecording}
+                  disabled={transcribing}
                   activeOpacity={0.85}
                   style={styles.micBtnWrapper}
                 >
@@ -430,7 +520,14 @@ export default function InterviewSessionScreen() {
                   </View>
                 )}
 
-                {!isRecording && (
+                {!isRecording && transcribing && (
+                  <View style={styles.recordingInfo}>
+                    <ActivityIndicator size="small" color={Colors.accent} />
+                    <Text style={styles.holdToRecord}>Transcribing your answer...</Text>
+                  </View>
+                )}
+
+                {!isRecording && !transcribing && (
                   <Text style={styles.holdToRecord}>Hold mic to record your answer</Text>
                 )}
 

@@ -8,7 +8,6 @@ A production-grade AI Interview SaaS Platform with voice processing, cheating de
 Client ──► FastAPI Backend ──► PostgreSQL
                 ├──► Redis Queue ──► Celery Worker
                 ├──► Google Gemini (AI)
-                ├──► OpenAI Embeddings + FAISS
                 └──► Google Speech-to-Text (Voice)
 ```
 
@@ -74,12 +73,9 @@ cd backend && alembic upgrade head
 | Migrations | Alembic |
 | Auth | JWT (access + refresh) + bcrypt |
 | RBAC | CANDIDATE / RECRUITER roles |
-| AI | LangGraph + Google Gemini 1.5 Pro |
-| Embeddings | OpenAI text-embedding-3-small |
-| Vector DB | FAISS (local) |
+| AI | LangGraph + Google Gemini (model set by `GEMINI_MODEL`) |
 | Voice | Google Cloud Speech-to-Text |
 | Queue | Redis + Celery (Python) |
-| Email | SMTP (Nodemailer) |
 | Reports | ReportLab PDF |
 | Deployment | Docker + Docker Compose |
 
@@ -212,15 +208,41 @@ alembic upgrade head
 
 ---
 
+## Tests
+
+Backend tests live in `backend/tests/` (pytest):
+
+- `tests/unit/`: pure logic (passwords, JWT, sign-up validation, settings, audio format detection, transcription handling, integrity scoring). No database needed.
+- `tests/integration/`: the real API and WebSockets against a PostgreSQL **test** database, from sign-up to the PDF report. Gemini, the Celery queue and voice transcription are faked, so tests are free and repeatable.
+
+The integration tests create and **wipe** a separate database named after yours plus `_test` (e.g. `ai_interview_test`). They refuse to run against any database whose name doesn't end in `_test`.
+
+```bash
+# Everything, inside Docker (Postgres must be running: docker compose up -d postgres)
+docker compose run --rm --no-deps -e PYTHONDONTWRITEBYTECODE=1 backend \
+  sh -c "pip install -q -r requirements-dev.txt && pytest"
+
+# Unit tests only
+docker compose run --rm --no-deps backend \
+  sh -c "pip install -q -r requirements-dev.txt && pytest -m 'not integration'"
+
+# Without Docker (from backend/, with a reachable Postgres)
+pip install -r requirements-dev.txt
+TEST_DATABASE_URL=postgresql+asyncpg://postgres:password@localhost:5432/ai_interview_test pytest
+```
+
+Tests marked `xfail` document known, unfixed bugs. They are expected to fail; when a bug is fixed, its test starts passing and pytest reports it, so remove the `xfail` marker.
+
+---
+
 ## Environment Variables (key ones)
 
 ```env
 GEMINI_API_KEY=          # Google Gemini API key
-OPENAI_API_KEY=          # OpenAI API key (embeddings only)
+GEMINI_MODEL=gemini-3.5-flash  # Optional; model used for all Gemini calls
 GOOGLE_APPLICATION_CREDENTIALS=  # Path to GCP service account JSON
 SMTP_HOST=smtp.gmail.com
 SMTP_USER=your@gmail.com
 SMTP_PASSWORD=           # Gmail App Password
 JWT_SECRET_KEY=          # Long random string
-INTERNAL_API_KEY=        # Secret for worker↔API communication
 ```

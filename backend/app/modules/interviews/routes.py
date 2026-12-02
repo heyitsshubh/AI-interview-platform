@@ -1,11 +1,12 @@
 """
 Interview API routes including WebSocket session handler.
 """
+import asyncio
 import uuid
 import logging
 import json
 from datetime import datetime
-from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect, Query, HTTPException, status, BackgroundTasks
+from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect, Query, HTTPException, status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,6 +19,10 @@ router = APIRouter(prefix="/api/interviews", tags=["Interviews"])
 _controller = InterviewController()
 
 logger = logging.getLogger(__name__)
+
+# FastAPI never runs BackgroundTasks for WebSocket routes, so evaluation is started
+# as an asyncio task. Keep references so running tasks aren't garbage-collected.
+_evaluation_tasks: set[asyncio.Task] = set()
 
 
 class CreateInterviewRequest(BaseModel):
@@ -123,7 +128,6 @@ async def interview_websocket_session(
     websocket: WebSocket,
     interview_id: uuid.UUID,
     token: str = Query(..., description="JWT access token"),
-    background_tasks: BackgroundTasks = BackgroundTasks(),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -135,9 +139,7 @@ async def interview_websocket_session(
     """
     await websocket.accept()
 
-    # Log connection unconditionally
-    with open('/app/error.log', 'a') as f:
-        f.write(f"WEBSOCKET CONNECTION OPENED FOR INTERVIEW {interview_id}\n")
+    logger.info(f"Interview session WebSocket opened: interview={interview_id}")
 
     # Authenticate
     try:
@@ -208,9 +210,7 @@ async def interview_websocket_session(
                         answer_text = message.get("text", "")
 
                         # Save answer
-                        with open('/app/error.log', 'a') as f:
-                            f.write(f"RECEIVED ANSWER PAYLOAD FOR QUESTION {question_id}\n")
-                            
+                        logger.info(f"Received answer: interview={interview_id} question={question_id}")
                         try:
                             await repo.save_answer(
                                 db,
@@ -219,11 +219,10 @@ async def interview_websocket_session(
                                 user_id=user_id,
                                 text=answer_text,
                             )
-                        except Exception as e:
-                            import traceback
-                            with open('/app/error.log', 'a') as f:
-                                f.write(f"Error saving answer: {e}\n")
-                                f.write(traceback.format_exc() + "\n")
+                        except Exception:
+                            logger.exception(
+                                f"Error saving answer: interview={interview_id} question={question_id}"
+                            )
                             # Continue anyway to see if the rest of the flow works
                             
                         answered_count += 1
@@ -264,10 +263,12 @@ async def interview_websocket_session(
 
                             await db.commit()
 
-                            # Trigger AI evaluation in background (no BullMQ needed)
+                            # Trigger AI evaluation in background
                             from app.background.evaluator import run_evaluation_background
-                            background_tasks.add_task(run_evaluation_background, interview_id)
-                            logger.info(f"Evaluation background task queued for interview {interview_id}")
+                            task = asyncio.create_task(run_evaluation_background(interview_id))
+                            _evaluation_tasks.add(task)
+                            task.add_done_callback(_evaluation_tasks.discard)
+                            logger.info(f"Evaluation background task started for interview {interview_id}")
 
                             await websocket.send_json({
                                 "type": "completed",

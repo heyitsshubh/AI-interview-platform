@@ -56,6 +56,7 @@ class Settings(BaseSettings):
     # AI Providers
     GEMINI_API_KEY: str = ""
     GEMINII_API_KEY: str = ""  # Fallback for user's custom naming
+    GEMINI_MODEL: str = "gemini-3.5-flash"  # Used for every Gemini call; override via env
 
     # Google Cloud (Speech-to-Text)
     GOOGLE_APPLICATION_CREDENTIALS: str = ""
@@ -70,9 +71,6 @@ class Settings(BaseSettings):
 
     # Storage
     STORAGE_PATH: str = "./storage"
-
-    # Internal API key (used by worker to call FastAPI internal endpoints)
-    INTERNAL_API_KEY: str = "internal-secret-key-change-in-production"
 
     # CORS
     ALLOWED_ORIGINS: list[str] = ["*"]

@@ -63,7 +63,7 @@ async def _generate_interview_questions_async(interview_id_str: str):
             try:
                 cfg = get_settings()
                 llm = ChatGoogleGenerativeAI(
-                    model="gemini-2.0-flash",
+                    model=cfg.GEMINI_MODEL,
                     google_api_key=cfg.GEMINI_API_KEY,
                     temperature=0.7,
                     max_retries=1,   # Only 1 retry — don't wait minutes on quota errors
@@ -195,4 +195,8 @@ def generate_questions_task(interview_id_str: str):
     try:
         loop.run_until_complete(_generate_interview_questions_async(interview_id_str))
     finally:
+        # Pooled asyncpg connections are bound to this loop; drop them before it closes
+        # so the next task in this worker process doesn't reuse them ("Event loop is closed").
+        from app.core.database import engine
+        loop.run_until_complete(engine.dispose())
         loop.close()
