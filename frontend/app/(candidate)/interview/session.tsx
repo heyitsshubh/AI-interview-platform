@@ -607,6 +607,8 @@ export default function InterviewSessionScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: Colors.background },
+  loadingRoot: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.background },
+  loadingText: { marginTop: 12, fontSize: 15, color: Colors.textSecondary },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
