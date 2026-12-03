@@ -63,11 +63,11 @@ export const startInterviewThunk = createAsyncThunk(
       const startRes = await InterviewService.startInterview(id);
       
       if (startRes.status === 'GENERATING') {
-        return { id, status: 'GENERATING', questions: [] };
+        return { id, status: 'GENERATING' as const, questions: [] as Question[] };
       }
-      
+
       const questions = await InterviewService.getQuestions(id);
-      return { id, status: 'ACTIVE', questions };
+      return { id, status: 'ACTIVE' as const, questions };
     } catch (e: any) {
       return rejectWithValue(e.response?.data?.detail || 'Failed to start interview');
     }
@@ -190,11 +190,12 @@ const interviewSlice = createSlice({
       state.currentQuestionIndex = 0;
       state.transcript = '';
       state.sessionCompleted = false;
-      // Update status of current interview in list
+      // Update status of current interview in list (GENERATING until questions exist)
+      const newStatus = action.payload.status;
       const idx = state.interviews.findIndex((i) => i.id === action.payload.id);
-      if (idx !== -1) state.interviews[idx].status = 'ACTIVE';
+      if (idx !== -1) state.interviews[idx].status = newStatus;
       if (state.currentInterview?.id === action.payload.id) {
-        state.currentInterview.status = 'ACTIVE';
+        state.currentInterview.status = newStatus;
       }
     });
     builder.addCase(startInterviewThunk.rejected, (state, action) => {

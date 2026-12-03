@@ -112,8 +112,7 @@ export default function SignupScreen() {
           {isSelected && (
             <LinearGradient
               colors={['rgba(233,69,96,0.12)', 'rgba(233,69,96,0.04)']}
-              style={StyleSheet.absoluteFill}
-              borderRadius={14}
+              style={[StyleSheet.absoluteFill, { borderRadius: 14 }]}
             />
           )}
           <View style={[styles.roleIconCircle, isSelected && styles.roleIconCircleSelected]}>

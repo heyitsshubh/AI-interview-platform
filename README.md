@@ -235,6 +235,30 @@ Tests marked `xfail` document known, unfixed bugs. They are expected to fail; wh
 
 ---
 
+## CI/CD (GitHub Actions)
+
+**CI** ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every pull request and every push to `main`:
+
+| Job | What it checks |
+|---|---|
+| Backend tests | `pytest` (unit + integration) against a throwaway PostgreSQL service. No secrets needed. |
+| Frontend type check | `npm ci` and `npm run typecheck` (`tsc --noEmit`) |
+| Backend Docker image builds | The `backend/Dockerfile` still builds |
+
+**CD** ([.github/workflows/cd.yml](.github/workflows/cd.yml)) runs only after CI succeeds on a push to `main` (or manually from the Actions tab):
+
+1. Builds the backend image and pushes it to GitHub Container Registry as `ghcr.io/<owner>/<repo>-backend:latest` and `:<commit-sha>`.
+2. Triggers a Render deploy of that exact commit.
+
+One-time setup:
+
+- In Render, open the backend service, then **Settings > Deploy Hook**, and copy the URL.
+- In GitHub, open **Settings > Secrets and variables > Actions** and add it as `RENDER_DEPLOY_HOOK_URL`. Without it, the deploy step is skipped with a warning.
+- `render.yaml` sets `autoDeploy: false`, so Render deploys only commits that passed CI. If the service already exists, also turn off **Auto-Deploy** in its Render settings.
+- Optional: in **Settings > Branches**, require the CI checks to pass before merging to `main`.
+
+---
+
 ## Environment Variables (key ones)
 
 ```env

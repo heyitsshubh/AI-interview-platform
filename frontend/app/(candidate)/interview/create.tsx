@@ -150,8 +150,7 @@ export default function CreateInterviewScreen() {
                     {isSelected && (
                       <LinearGradient
                         colors={['rgba(233,69,96,0.1)', 'rgba(233,69,96,0.03)']}
-                        style={StyleSheet.absoluteFill}
-                        borderRadius={12}
+                        style={[StyleSheet.absoluteFill, { borderRadius: 12 }]}
                       />
                     )}
                     <Ionicons
@@ -190,8 +189,7 @@ export default function CreateInterviewScreen() {
                   {isSelected ? (
                     <LinearGradient
                       colors={['#e94560', '#c0392b']}
-                      style={StyleSheet.absoluteFill}
-                      borderRadius={10}
+                      style={[StyleSheet.absoluteFill, { borderRadius: 10 }]}
                     />
                   ) : null}
                   <Text style={[styles.countBtnText, isSelected && styles.countBtnTextSelected]}>

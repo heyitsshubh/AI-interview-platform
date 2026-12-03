@@ -26,7 +26,9 @@ import {
   setWsStatus,
   setSessionCompleted,
   resetSession,
+  setQuestions,
 } from '../../../src/store/slices/interviewSlice';
+import { InterviewService } from '../../../src/services/interviewService';
 import { completeInterviewThunk } from '../../../src/store/slices/interviewSlice';
 import { CheatingService } from '../../../src/services/cheatingService';
 import { Colors } from '../../../src/theme/colors';
@@ -185,6 +187,33 @@ export default function InterviewSessionScreen() {
       ws.close();
     };
   }, [currentInterview?.id, accessToken]);
+
+  // Fetch questions if we arrived without them (e.g. they were still generating)
+  useEffect(() => {
+    const id = currentInterview?.id;
+    if (!id || questions.length > 0) return;
+
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        const qs = await InterviewService.getQuestions(id);
+        if (cancelled) return;
+        if (qs.length > 0) {
+          dispatch(setQuestions(qs));
+          return;
+        }
+      } catch {
+        // network hiccup: try again
+      }
+      if (!cancelled) timer = setTimeout(poll, 2000);
+    };
+    poll();
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [currentInterview?.id, questions.length]);
 
   // Track app state (cheating monitor)
   useEffect(() => {
@@ -476,7 +505,7 @@ export default function InterviewSessionScreen() {
 
         {/* Question card */}
         <View style={styles.questionCard}>
-          <LinearGradient colors={['#1e2a4a', '#16213e']} style={styles.questionCardGradient} borderRadius={20}>
+          <LinearGradient colors={['#1e2a4a', '#16213e']} style={[styles.questionCardGradient, { borderRadius: 20 }]}>
             <Text style={styles.questionText}>{currentQuestion.text}</Text>
           </LinearGradient>
         </View>
