@@ -58,7 +58,7 @@ export default function InterviewDetailScreen() {
       handleContinue();
     }
     
-    let interval: NodeJS.Timeout;
+    let interval: ReturnType<typeof setInterval> | undefined;
     if (interview?.status === 'GENERATING') {
       interval = setInterval(() => {
         dispatch(fetchHistoryThunk());
@@ -104,9 +104,9 @@ export default function InterviewDetailScreen() {
   const handleContinue = () => {
     if (!interview) return;
     dispatch(setCurrentInterview(interview));
-    if (questions.length > 0) {
-      dispatch(setReduxQuestions(questions));
-    }
+    // Always replace, so questions from a previous interview never linger;
+    // if empty, the session screen fetches them itself.
+    dispatch(setReduxQuestions(questions));
     router.push('/(candidate)/interview/session');
   };
 

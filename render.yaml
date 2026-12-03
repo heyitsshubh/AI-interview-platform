@@ -6,6 +6,8 @@ services:
     rootDir: backend
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    # Deploys come from the GitHub Actions CD workflow (deploy hook) after CI passes
+    autoDeploy: false
     envVars:
       - key: APP_NAME
         value: AI Interview Platform
